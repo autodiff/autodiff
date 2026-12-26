@@ -49,6 +49,7 @@ void assign(To& to, Callable&& callee)
     To* toDevicePtr;
     CHECK(cudaMalloc(&toDevicePtr, sizeof(To)) == cudaSuccess);
     assignKernel<To, Callable><<<1, 1>>>(1, toDevicePtr, callee);
+    CHECK(cudaGetLastError() == cudaSuccess);
     CHECK(cudaMemcpy(&to, toDevicePtr, sizeof(To), cudaMemcpyDeviceToHost) == cudaSuccess);
     CHECK(cudaFree(toDevicePtr) == cudaSuccess);
 }
@@ -72,6 +73,7 @@ void unary(const From& from, To& to, Callable&& callee)
     CHECK(cudaMalloc(&toDevicePtr, sizeof(To)) == cudaSuccess);
     CHECK(cudaMemcpy(fromDevicePtr, &from, sizeof(From), cudaMemcpyHostToDevice) == cudaSuccess);
     unaryKernel<From, To, Callable><<<1, 1>>>(fromDevicePtr, 1, toDevicePtr, callee);
+    CHECK(cudaGetLastError() == cudaSuccess);
     CHECK(cudaMemcpy(&to, toDevicePtr, sizeof(To), cudaMemcpyDeviceToHost) == cudaSuccess);
     CHECK(cudaFree(toDevicePtr) == cudaSuccess);
     CHECK(cudaFree(fromDevicePtr) == cudaSuccess);
@@ -99,6 +101,7 @@ void binary(const FromA& fromA, const FromB& fromB, To& to, Callable&& callee)
     CHECK(cudaMemcpy(fromADevicePtr, &fromA, sizeof(FromA), cudaMemcpyHostToDevice) == cudaSuccess);
     CHECK(cudaMemcpy(fromBDevicePtr, &fromB, sizeof(FromB), cudaMemcpyHostToDevice) == cudaSuccess);
     binaryKernel<FromA, FromB, To, Callable><<<1, 1>>>(fromADevicePtr, 1, fromBDevicePtr, toDevicePtr, callee);
+    CHECK(cudaGetLastError() == cudaSuccess);
     CHECK(cudaMemcpy(&to, toDevicePtr, sizeof(To), cudaMemcpyDeviceToHost) == cudaSuccess);
     CHECK(cudaFree(toDevicePtr) == cudaSuccess);
     CHECK(cudaFree(fromBDevicePtr) == cudaSuccess);
@@ -130,6 +133,7 @@ void ternary(const FromA& fromA, const FromB& fromB, const FromC& fromC, To& to,
     CHECK(cudaMemcpy(fromBDevicePtr, &fromB, sizeof(FromB), cudaMemcpyHostToDevice) == cudaSuccess);
     CHECK(cudaMemcpy(fromCDevicePtr, &fromC, sizeof(FromC), cudaMemcpyHostToDevice) == cudaSuccess);
     ternaryKernel<FromA, FromB, FromC, To, Callable><<<1, 1>>>(fromADevicePtr, 1, fromBDevicePtr, fromCDevicePtr, toDevicePtr, callee);
+    CHECK(cudaGetLastError() == cudaSuccess);
     CHECK(cudaMemcpy(&to, toDevicePtr, sizeof(To), cudaMemcpyDeviceToHost) == cudaSuccess);
     CHECK(cudaFree(toDevicePtr) == cudaSuccess);
     CHECK(cudaFree(fromCDevicePtr) == cudaSuccess);

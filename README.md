@@ -137,6 +137,21 @@ be extracted from `dud` using `dud(x)`. The operations `dud(x)`, `dud(y)`,
 `dud(z)` involve no computations! Just extraction of derivatives previously
 computed with a call to function `autodiff::derivatives`.
 
+## Building with CUDA
+
+When CMake finds a CUDA compiler, CUDA tests and examples are built as well. Notes for local builds:
+
+- Pass `-DCMAKE_CUDA_ARCHITECTURES=<sm_arch>` matching your GPU (e.g. `86` for Ampere), since
+  `CMakeLists.txt` defaults it to `OFF`:
+  ```bash
+  cmake -S . -B build -DCMAKE_CUDA_ARCHITECTURES=86
+  ```
+- Prefer explicit `cudaMalloc`/`cudaMemcpy` over Unified Memory (`__managed__`, `cudaMallocManaged`)
+  in your own CUDA code. Unified Memory may fail with `cudaErrorNotSupported` (`801`) on
+  virtualized GPUs (vGPU), while explicit device allocations work on both physical and virtualized
+  GPUs. The CUDA tests in `tests/forward/` use explicit allocations.
+- When installing dependencies with Conda, pinning `eigen=3.4.0` is currently recommended.
+
 ## Documentation
 
 Check the documentation website for more details:
