@@ -67,6 +67,107 @@ suggestions on how to better demonstrate the capabilities of {{autodiff}}.
 
 {{ inputcpp('examples/forward/example-forward-directional-taylor-series-using-eigen.cpp') }}
 
+## Forward mode on the GPU (CUDA)
+
+The forward-mode number types of {{autodiff}} (`dual`, `dual2nd`, ..., `real`, `real4th`, ...) are
+plain fixed-size types, so they can be used as local variables inside CUDA kernels. The examples
+below are GPU versions of the forward-mode examples above. Each one has the same file name with a
+`.cu` extension and prints the same output (the GPU name is printed to stderr). One extra example
+shows batch evaluation with many GPU threads.
+
+All examples follow the same pattern:
+
+1. The function is written as a functor with a `__host__ __device__` call operator.
+2. A `__global__` kernel creates the input variables on the device stack and calls
+   `derivative` or `derivatives`, exactly as on the CPU.
+3. The host allocates device memory with `cudaMalloc`, launches the kernel, checks
+   `cudaGetLastError()` and `cudaDeviceSynchronize()`, copies the results back with `cudaMemcpy`,
+   and frees the memory with `cudaFree`.
+
+!!! attention "Pitfalls when using {{autodiff}} in CUDA kernels"
+
+    - **Everything called from a kernel must be `__host__ __device__`**, including helper
+      functions and hand-written analytical derivatives. A host-only function cannot be called
+      from device code, even through a `dual` wrapper.
+    - **Use fixed-size types only.** Dynamic Eigen types such as `VectorXdual`, `VectorXreal`
+      and `MatrixXd` allocate memory on the heap at runtime, which Eigen does not support in
+      device code. Use fixed-size types such as `Eigen::Matrix<dual2nd, 3, 1>` and
+      `Eigen::Matrix3d` instead.
+    - **`gradient`, `jacobian`, `hessian` and `taylorseries` are host-only.** In a kernel, call
+      `derivatives(f, wrt(...), at(...))` directly (see the Hessian example below).
+    - **Reverse mode (`var`) cannot be used in kernels**, since it builds an expression graph
+      on the heap.
+    - **Custom scalar types must be device-capable**, e.g. `thrust::complex` instead of
+      `std::complex`.
+    - **Prefer explicit `cudaMalloc`/`cudaMemcpy` to Unified Memory** (`__managed__`). Unified
+      Memory may fail with `cudaErrorNotSupported` on virtualized GPUs (vGPU), WSL2 and some
+      cloud VMs.
+    - **Eigen is required.** {{autodiff}} marks its functions for device use with Eigen's
+      `EIGEN_DEVICE_FUNC`, so CUDA code needs Eigen to be found even when it uses no Eigen
+      types.
+
+When CMake finds both a CUDA compiler and Eigen, every `.cu` file in `examples/forward/` is built
+as a target named after the file with a `-cuda` suffix, e.g.:
+
+```bash
+cmake -S . -B build -DCMAKE_CUDA_ARCHITECTURES=86
+cmake --build build --target example-forward-single-variable-function-cuda
+./build/examples/forward/example-forward-single-variable-function-cuda
+```
+
+Replace `86` with the compute capability of your GPU. Without a CUDA compiler or Eigen, these
+targets are skipped and CPU builds are unaffected.
+
+### Derivatives of a single-variable function on the GPU
+
+The minimal pattern: a `dual` variable on the device stack and `derivative(f, wrt(x), at(x))`
+inside a kernel.
+
+{{ inputcode('examples/forward/example-forward-single-variable-function.cu', 'cuda') }}
+
+### Derivatives of a single-variable function at many points on the GPU
+
+This example has no CPU counterpart. It copies an array of input points to the device and
+launches one thread per point. Each thread has its own `dual` variable and computes `u` and
+`du/dx` in a single pass with `derivatives(f, wrt(x), at(x))`.
+
+{{ inputcode('examples/forward/example-forward-single-variable-function-batch.cu', 'cuda') }}
+
+### Derivatives of a single-variable function using a custom scalar (complex) on the GPU
+
+`std::complex` cannot be used in device code, so this example uses `thrust::complex<double>`
+and specializes `autodiff::detail::ArithmeticTraits` for it.
+
+{{ inputcode('examples/forward/example-forward-single-variable-function-custom-scalar.cu', 'cuda') }}
+
+### Derivatives of a multi-variable function with parameters on the GPU
+
+Derivatives with respect to the input `x` and to parameters stored as `dual` members of a
+`Params` struct created inside the kernel.
+
+{{ inputcode('examples/forward/example-forward-multi-variable-function-with-parameters.cu', 'cuda') }}
+
+### Derivatives of a multi-variable function that also relies on analytical derivatives on the GPU
+
+Wraps existing `double` functions with hand-written derivatives into `dual` functions. All of
+these functions must be marked `__host__ __device__`.
+
+{{ inputcode('examples/forward/example-forward-multi-variable-combine-analytical-derivative.cu', 'cuda') }}
+
+### Higher-order cross derivatives of a scalar function on the GPU
+
+Mixed derivatives up to 4th order with `dual4th` variables on the device stack.
+
+{{ inputcode('examples/forward/example-forward-higher-order-cross-derivatives.cu', 'cuda') }}
+
+### Hessian matrix of a scalar function on the GPU
+
+Uses the fixed-size `Eigen::Matrix<dual2nd, 3, 1>` instead of `VectorXdual2nd`. Since
+`autodiff::hessian` is host-only, the kernel fills the symmetric Hessian directly with
+`derivatives(f, wrt(x(i), x(j)), at(x))` for `j >= i`.
+
+{{ inputcode('examples/forward/example-forward-hessian-derivatives-using-eigen.cu', 'cuda') }}
+
 ## Reverse mode
 
 ### Single-variable function
